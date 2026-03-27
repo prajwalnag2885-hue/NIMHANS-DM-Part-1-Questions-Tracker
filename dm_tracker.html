@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DM Neurology Part 1 — Study Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       ROOT VARIABLES — Change colours/fonts here
+       ============================================================ */
+    :root {
+      --bg:          #0d1117;
+      --surface:     #161b22;
+      --surface2:    #1c2333;
+      --border:      #30363d;
+      --text:        #e6edf3;
+      --text-muted:  #8b949e;
+      --text-dim:    #484f58;
+      --accent:      #6366f1;
+      --accent-dim:  rgba(99,102,241,0.15);
+      --green:       #3fb950;
+      --green-dim:   rgba(63,185,80,0.12);
+      --green-border:rgba(63,185,80,0.3);
+      --orange:      #f97316;
+      --red:         #ef4444;
+      --font-body:   'IBM Plex Sans', system-ui, sans-serif;
+      --font-mono:   'IBM Plex Mono', monospace;
+      --radius:      8px;
+      --sidebar-w:   280px;
+    }
+
+    /* ============================================================
+       RESET & BASE
+       ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    button { font-family: inherit; cursor: pointer; }
+    input  { font-family: inherit; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ============================================================
+       LAYOUT
+       ============================================================ */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      transition: width 0.2s ease, opacity 0.2s ease;
+      overflow: hidden;
+    }
+    #sidebar.collapsed { width: 0; opacity: 0; pointer-events: none; }
+    #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ============================================================
+       SIDEBAR — HEADER
+       ============================================================ */
+    .sidebar-header {
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .app-title {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+    }
+    .app-title-icon { font-size: 20px; }
+    .app-title h1 { font-size: 13px; font-weight: 700; color: var(--text); letter-spacing: 0.3px; }
+    .app-title p  { font-size: 10px; color: var(--text-dim); margin-top: 1px; }
+
+    /* Overall progress card */
+    .overall-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .ring-wrap { position: relative; width: 48px; height: 48px; flex-shrink: 0; }
+    .ring-wrap svg { transform: rotate(-90deg); }
+    .ring-pct {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 700; color: var(--accent);
+      font-family: var(--font-mono);
+    }
+    .overall-nums strong {
+      font-size: 22px; font-weight: 700; color: var(--text);
+      font-family: var(--font-mono);
+    }
+    .overall-nums span { font-size: 11px; color: var(--text-dim); font-weight: 400; }
+    .overall-nums p    { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+    .overall-nums small{ font-size: 10px; color: var(--text-dim); }
+
+    /* ============================================================
+       SIDEBAR — CATEGORY LIST
+       ============================================================ */
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+    }
+    .nav-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 12px;
+    }
+    .nav-item {
+      display: block; width: 100%; text-align: left;
+      background: transparent;
+      border: none;
+      border-left: 3px solid transparent;
+      padding: 8px 14px;
+      transition: background 0.1s, border-color 0.1s;
+      cursor: pointer;
+    }
+    .nav-item:hover { background: var(--surface2); }
+    .nav-item.active {
+      background: var(--accent-dim);
+      border-left-color: var(--accent);
+    }
+    .nav-item-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 5px;
+    }
+    .nav-item-name {
+      font-size: 12.5px; font-weight: 500; color: var(--text-muted);
+    }
+    .nav-item.active .nav-item-name { color: var(--text); font-weight: 600; }
+    .nav-item-count { font-size: 10.5px; color: var(--text-dim); }
+    .nav-bar-bg {
+      height: 3px; background: var(--border); border-radius: 2px; overflow: hidden;
+    }
+    .nav-bar-fill {
+      height: 100%; border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+
+    /* ============================================================
+       TOPBAR
+       ============================================================ */
+    #topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex; align-items: center; gap: 10px;
+      flex-shrink: 0;
+    }
+    .menu-btn {
+      background: none; border: none; color: var(--text-muted);
+      font-size: 16px; padding: 4px 8px; border-radius: 6px;
+      transition: background 0.1s;
+    }
+    .menu-btn:hover { background: var(--surface2); }
+
+    .search-wrap { flex: 1; position: relative; }
+    .search-icon {
+      position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+      color: var(--text-dim); font-size: 13px; pointer-events: none;
+    }
+    #search-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 7px 12px 7px 30px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    #search-input:focus { border-color: var(--accent); }
+    #search-input::placeholder { color: var(--text-dim); }
+
+    .filter-pills {
+      display: flex; gap: 3px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 3px;
+    }
+    .filter-pill {
+      background: transparent; border: none; border-radius: 5px;
+      padding: 5px 11px; font-size: 11.5px; font-weight: 600;
+      color: var(--text-dim); text-transform: capitalize;
+      transition: all 0.12s; letter-spacing: 0.2px;
+    }
+    .filter-pill.active { background: var(--accent); color: #fff; }
+
+    /* ============================================================
+       CATEGORY SUBHEADER
+       ============================================================ */
+    #cat-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 18px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .cat-bar-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .cat-bar-sub   { font-size: 11px; color: var(--text-dim); margin-left: 8px; }
+    .action-btn {
+      font-size: 11px; font-weight: 600;
+      padding: 5px 11px; border-radius: 6px;
+      border: 1px solid;
+      background: transparent;
+      transition: background 0.12s;
+    }
+    .action-btn.done-btn  { border-color: rgba(63,185,80,0.35); color: var(--green); }
+    .action-btn.done-btn:hover  { background: rgba(63,185,80,0.1); }
+    .action-btn.clear-btn { border-color: rgba(239,68,68,0.35); color: var(--red); margin-left: 6px; }
+    .action-btn.clear-btn:hover { background: rgba(239,68,68,0.1); }
+
+    /* ============================================================
+       QUESTION LIST
+       ============================================================ */
+    #questions-wrap {
+      flex: 1; overflow-y: auto;
+      padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .q-card {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      border-left: 3px solid;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+      user-select: none;
+    }
+    .q-card:hover { background: var(--surface2); }
+    .q-card.done {
+      background: var(--green-dim);
+      border-color: var(--green-border) !important;
+      border-left-color: var(--green) !important;
+    }
+
+    /* Checkbox */
+    .q-check {
+      margin-top: 2px; width: 18px; height: 18px; flex-shrink: 0;
+      border-radius: 5px; border: 2px solid var(--text-dim);
+      background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: #fff;
+      transition: all 0.12s;
+    }
+    .q-card.done .q-check {
+      background: var(--green); border-color: var(--green);
+    }
+
+    /* Text */
+    .q-text {
+      font-size: 13.5px; font-weight: 500;
+      color: var(--text); line-height: 1.45;
+      transition: color 0.12s;
+    }
+    .q-card.done .q-text {
+      color: var(--text-dim); text-decoration: line-through;
+    }
+
+    /* Tags row */
+    .q-tags {
+      display: flex; gap: 5px; margin-top: 6px;
+      flex-wrap: wrap; align-items: center;
+    }
+    .tag {
+      font-size: 10px; padding: 2px 7px; border-radius: 4px;
+      font-weight: 500; line-height: 1.5;
+    }
+    .tag-year {
+      background: var(--bg); color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .tag-cat {
+      font-weight: 600;
+    }
+    .tag-freq {
+      background: #431407; color: var(--orange); font-weight: 700;
+    }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center; margin-top: 80px; color: var(--text-dim);
+    }
+    .empty-state .empty-icon { font-size: 40px; margin-bottom: 12px; }
+    .empty-state p { font-size: 14px; font-weight: 600; }
+
+    /* ============================================================
+       TOAST
+       ============================================================ */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 20px; border-radius: 10px;
+      font-size: 13px; font-weight: 600;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      pointer-events: none; opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 1000; white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ============================================================
+       PROGRESS BAR (top of questions)
+       ============================================================ */
+    .cat-progress-bar {
+      height: 2px; background: var(--border); margin: 0 16px 0;
+      flex-shrink: 0;
+    }
+    .cat-progress-fill {
+      height: 100%; background: var(--accent);
+      transition: width 0.4s ease;
+    }
+
+    /* Sidebar footer */
+    .sidebar-footer {
+      padding: 8px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 10px; color: var(--text-dim); text-align: center;
+    }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 640px) {
+      :root { --sidebar-w: 100vw; }
+      #sidebar:not(.collapsed) ~ #main { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ================================================================
+     SIDEBAR
+     ================================================================ -->
+<nav id="sidebar">
+  <div class="sidebar-header">
+    <div class="app-title">
+      <span class="app-title-icon">🧠</span>
+      <div>
+        <h1>DM Neurology</h1>
+        <p>Part 1 — General Medicine</p>
+      </div>
+    </div>
+
+    <!-- Overall progress ring -->
+    <div class="overall-card">
+      <div class="ring-wrap">
+        <svg width="48" height="48">
+          <circle cx="24" cy="24" r="20" fill="none" stroke="#30363d" stroke-width="4"/>
+          <circle id="ring-circle" cx="24" cy="24" r="20" fill="none" stroke="#6366f1"
+                  stroke-width="4" stroke-linecap="round"
+                  stroke-dasharray="0 125.66"/>
+        </svg>
+        <div class="ring-pct" id="ring-pct">0%</div>
+      </div>
+      <div class="overall-nums">
+        <div>
+          <strong id="done-count">0</strong>
+          <span id="total-count">/0</span>
+        </div>
+        <p>topics covered</p>
+        <small id="remaining-count">0 remaining</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-nav" id="sidebar-nav">
+    <!-- Injected by JS -->
+  </div>
+
+  <div class="sidebar-footer">NIMHANS · DM Neurology Part 1 · 2018 – 2024</div>
+</nav>
+
+<!-- ================================================================
+     MAIN CONTENT
+     ================================================================ -->
+<main id="main">
+
+  <!-- Topbar -->
+  <div id="topbar">
+    <button class="menu-btn" id="menu-btn" title="Toggle sidebar">☰</button>
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="Search questions…" />
+    </div>
+    <div class="filter-pills">
+      <button class="filter-pill active" data-filter="all">All</button>
+      <button class="filter-pill" data-filter="pending">Pending</button>
+      <button class="filter-pill" data-filter="done">Done</button>
+    </div>
+  </div>
+
+  <!-- Category bar + actions -->
+  <div id="cat-bar">
+    <div>
+      <span class="cat-bar-title" id="cat-title">📋 All Topics</span>
+      <span class="cat-bar-sub" id="cat-sub"></span>
+    </div>
+    <div>
+      <button class="action-btn done-btn"  id="mark-all-btn">✓ Mark all done</button>
+      <button class="action-btn clear-btn" id="clear-all-btn">✗ Clear all</button>
+    </div>
+  </div>
+
+  <!-- Thin progress bar -->
+  <div class="cat-progress-bar">
+    <div class="cat-progress-fill" id="cat-prog-fill" style="width:0%"></div>
+  </div>
+
+  <!-- Questions -->
+  <div id="questions-wrap">
+    <!-- Injected by JS -->
+  </div>
+</main>
+
+<!-- Toast notification -->
+<div id="toast"></div>
+
+
+<!-- ================================================================
+     DATA  ←  ADD / REMOVE / EDIT QUESTIONS HERE
+     ================================================================
+
+  Each category has:
+    id        — unique key (used internally)
+    name      — display name
+    emoji     — icon shown in sidebar
+    color     — left-border / progress bar colour (any CSS colour)
+    badgeBg   — tag background colour
+    badgeFg   — tag text colour
+    questions — array of { id, text, years[] }
+
+  To ADD a question, append a new object to the questions array.
+  To REMOVE, delete the object.
+  To ADD a new CATEGORY, copy an existing category block.
+
+================================================================ -->
+<script>
+const CATEGORIES = [
+  /* ── 1. CARDIOLOGY ─────────────────────────────────────────────── */
+  {
+    id:"cardiology", name:"Cardiology", emoji:"❤️",
+    color:"#ef4444", badgeBg:"#2d0f0f", badgeFg:"#fca5a5",
+    questions:[
+      { id:"C01", text:"Differential diagnosis of Mid-Diastolic murmur in Mitral area", years:["2018"] },
+      { id:"C02", text:"Management of ST Elevated Myocardial Infarction (STEMI)", years:["2018"] },
+      { id:"C03", text:"Hypertrophic Cardiomyopathy", years:["2019"] },
+      { id:"C04", text:"Coronary circulation & conduction system; pathophysiology, clinical features and management of Acute Coronary Syndrome (Essay)", years:["2021"] },
+      { id:"C05", text:"Classify ACS and outline management of NSTEMI", years:["Dec 2024"] },
+      { id:"C06", text:"Cardiomyopathies", years:["2021"] },
+      { id:"C07", text:"Dynamic Auscultation", years:["2020"] },
+      { id:"C08", text:"Cardiac Imaging", years:["2018"] },
+      { id:"C09", text:"Recent advances in management of Heart Failure", years:["2020"] },
+      { id:"C10", text:"Newer drugs in management of Heart Failure", years:["2023","Jul 2024"] },
+      { id:"C11", text:"Heart Failure with preserved Ejection Fraction (HFpEF) — aetiology, clinical features, management", years:["Jul 2024"] },
+      { id:"C12", text:"Cardiac Rehabilitation in management of Heart Failure", years:["Dec 2024"] },
+      { id:"C13", text:"Intra-Aortic Balloon Pump", years:["2023"] },
+      { id:"C14", text:"Constrictive Pericarditis", years:["2022"] },
+      { id:"C15", text:"Pulmonary Hypertension", years:["2023"] },
+      { id:"C16", text:"Atrial Fibrillation — aetiology and management", years:["2022","2023","Jul 2024"] },
+      { id:"C17", text:"Cardiac Resynchronization Therapy", years:["2020"] },
+      { id:"C18", text:"Management of complications of Severe Mitral Stenosis", years:["Jul 2024"] },
+      { id:"C19", text:"Drug-Eluting Stents", years:["2023"] },
+      { id:"C20", text:"SPRINT Trial", years:["2019"] },
+      { id:"C21", text:"Diagnosis and management of Subacute Bacterial Endocarditis / Infective Endocarditis", years:["2021","Dec 2024"] },
+      { id:"C22", text:"Aortic Valve Replacement Options", years:["2019"] },
+      { id:"C23", text:"Pulmonary Oedema", years:["2022"] },
+      { id:"C24", text:"Hypertensive Emergency / Urgency", years:["2022","2023","Dec 2024"] },
+      { id:"C25", text:"Secondary Hypertension", years:["2022"] },
+      { id:"C26", text:"Resistant Hypertension — definition and management", years:["Jul 2024"] },
+      { id:"C27", text:"Renin-Angiotensin-Aldosterone System (RAAS)", years:["Jul 2024"] },
+      { id:"C28", text:"Approach and management of newly detected hypertension in a 30-year-old", years:["Dec 2024"] },
+      { id:"C29", text:"Neurologic support in Cardiac Arrest survivors", years:["2020"] },
+    ]
+  },
+
+  /* ── 2. INFECTIOUS DISEASES ────────────────────────────────────── */
+  {
+    id:"infectious", name:"Infectious Diseases", emoji:"🦠",
+    color:"#f97316", badgeBg:"#2c1503", badgeFg:"#fdba74",
+    questions:[
+      { id:"I01", text:"Complicated Falciparum Malaria (Essay)", years:["2018","2022"] },
+      { id:"I02", text:"Management of complicated and uncomplicated Falciparum Malaria", years:["2019"] },
+      { id:"I03", text:"Scrub Typhus", years:["2018"] },
+      { id:"I04", text:"Ebola Virus Infection", years:["2018","2019"] },
+      { id:"I05", text:"H1N1 Influenza", years:["2019"] },
+      { id:"I06", text:"Diagnosis of Pulmonary TB; RNTCP guidelines; ATT-induced Hepatitis", years:["2018"] },
+      { id:"I07", text:"ATT-induced Hepatitis — evaluation and management", years:["2019","Jul 2024","Dec 2024"] },
+      { id:"I08", text:"MDR-TB", years:["2023","Dec 2024"] },
+      { id:"I09", text:"CB-NAAT / GeneXpert", years:["2018","2019"] },
+      { id:"I10", text:"Advancements in TB diagnosis; Pradhan Mantri TB Mukt Bharat Abhiyaan", years:["2023","Jul 2024","Dec 2024"] },
+      { id:"I11", text:"NACO guidelines on initiation of ART / HAART in adults", years:["2018","2019"] },
+      { id:"I12", text:"HAART", years:["2023"] },
+      { id:"I13", text:"Management of Chronic HBV infection", years:["2018","2019","2020","Jul 2024"] },
+      { id:"I14", text:"Hepatitis B — pathogenesis and serological markers with clinical significance", years:["Dec 2024"] },
+      { id:"I15", text:"Hepatitis C — evaluation and management; Recent advances in HCV therapy", years:["2019","2023"] },
+      { id:"I16", text:"Neurological manifestations of AIDS", years:["2019"] },
+      { id:"I17", text:"Define AIDS; opportunistic infections with respect to CD4 count", years:["Jul 2024","Dec 2024"] },
+      { id:"I18", text:"Clinical, immunological and virological failure in HIV treatment", years:["Dec 2024"] },
+      { id:"I19", text:"IRIS (Immune Reconstitution Inflammatory Syndrome)", years:["2019","2020","2021","2022","Jul 2024"] },
+      { id:"I20", text:"Dengue Fever — diagnosis and management", years:["2018","2019","Jul 2024"] },
+      { id:"I21", text:"Brucellosis — clinical features, diagnosis and management", years:["2021","2022","2023"] },
+      { id:"I22", text:"Rickettsial Diseases", years:["2022","Dec 2024"] },
+      { id:"I23", text:"COVID-19 / SARS-CoV-2 — epidemiology, pathogenesis, clinical features, treatment, prevention", years:["2021"] },
+      { id:"I24", text:"Airway management in COVID-19 patients", years:["2020"] },
+      { id:"I25", text:"Long COVID Disease", years:["2022","Jul 2024","Dec 2024"] },
+      { id:"I26", text:"Arboviral Diseases", years:["2021"] },
+      { id:"I27", text:"Pneumocystis jiroveci Pneumonia (PJP)", years:["Dec 2024"] },
+      { id:"I28", text:"H. pylori Infection", years:["2023"] },
+      { id:"I29", text:"Typhoid Emergencies", years:["2023"] },
+      { id:"I30", text:"Antibiotic Resistance and Antibiotic Stewardship", years:["2022","2023"] },
+      { id:"I31", text:"Mechanism of Antibiotic Drug Resistance", years:["2019"] },
+      { id:"I32", text:"Beta-Lactamase", years:["2020"] },
+      { id:"I33", text:"Herpes Zoster Vaccine", years:["Jul 2024","Dec 2024"] },
+      { id:"I34", text:"Nipah Virus Infection", years:["Jul 2024"] },
+      { id:"I35", text:"Mpox / Monkeypox", years:["Dec 2024"] },
+      { id:"I36", text:"Blood Transfusion Reactions", years:["Dec 2024"] },
+      { id:"I37", text:"Biomarkers in Sepsis", years:["2018","2023","Dec 2024"] },
+      { id:"I38", text:"Molecular Diagnostics in Viral Infections", years:["2022"] },
+      { id:"I39", text:"Weil's Disease (Leptospirosis) — clinical features, diagnosis, management", years:["Dec 2024"] },
+    ]
+  },
+
+  /* ── 3. RESPIRATORY ─────────────────────────────────────────────── */
+  {
+    id:"respiratory", name:"Respiratory System", emoji:"🫁",
+    color:"#0ea5e9", badgeBg:"#061824", badgeFg:"#7dd3fc",
+    questions:[
+      { id:"R01", text:"Management of Acute Severe Asthma", years:["2018","Jul 2024"] },
+      { id:"R02", text:"Diagnosis of Bronchial Asthma", years:["2019"] },
+      { id:"R03", text:"GINA guidelines in management of Bronchial Asthma", years:["Dec 2024"] },
+      { id:"R04", text:"Asthma-COPD Overlap Syndrome (ACOS)", years:["2018","Jul 2024"] },
+      { id:"R05", text:"Restrictive Lung Diseases", years:["2021","2022"] },
+      { id:"R06", text:"Interstitial Lung Disease — clinical features and complications", years:["Dec 2024"] },
+      { id:"R07", text:"Pulmonary Thromboembolism — etiopathogenesis, clinical features, investigations, management", years:["2020","2021","2022","Dec 2024"] },
+      { id:"R08", text:"ARDS (Adult Respiratory Distress Syndrome)", years:["2023","Jul 2024"] },
+      { id:"R09", text:"Solitary Pulmonary Nodule", years:["2022"] },
+      { id:"R10", text:"Cavitatory Lung Disease; Lung Abscess", years:["2018"] },
+      { id:"R11", text:"Mechanical Ventilation", years:["2021"] },
+      { id:"R12", text:"Spirometry parameters; differentiating obstructive vs restrictive patterns", years:["Dec 2024"] },
+      { id:"R13", text:"Pharmacotherapy in Smoking Cessation", years:["Jul 2024"] },
+      { id:"R14", text:"Caisson's Disease (Decompression Sickness)", years:["2020"] },
+      { id:"R15", text:"Bronchiectasis — aetiology and clinical features", years:["Jul 2024"] },
+      { id:"R16", text:"Obstructive Sleep Apnoea — definition, complications, management", years:["2022","Dec 2024"] },
+    ]
+  },
+
+  /* ── 4. GI & HEPATOLOGY ─────────────────────────────────────────── */
+  {
+    id:"gi", name:"GI System & Hepatology", emoji:"🟡",
+    color:"#d97706", badgeBg:"#2a1a03", badgeFg:"#fcd34d",
+    questions:[
+      { id:"G01", text:"Gut Hormones", years:["2018","2022"] },
+      { id:"G02", text:"Gut Hormones and mechanism of action of oral hypoglycaemic agents (Essay)", years:["2019"] },
+      { id:"G03", text:"Inflammatory Bowel Disease", years:["2018"] },
+      { id:"G04", text:"Irritable Bowel Syndrome", years:["2019"] },
+      { id:"G05", text:"NASH / Non-Alcoholic Steatohepatitis", years:["2021","2022","2023"] },
+      { id:"G06", text:"Management of Fatty Liver Disease (MASLD / MAFLD)", years:["Jul 2024","Dec 2024"] },
+      { id:"G07", text:"Autoimmune Hepatitis", years:["2023"] },
+      { id:"G08", text:"GERD", years:["2020"] },
+      { id:"G09", text:"Approach to Chronic Diarrhoea", years:["2023","Jul 2024"] },
+      { id:"G10", text:"Malabsorption Syndromes", years:["2020","2021"] },
+      { id:"G11", text:"Management of Upper GI Bleed", years:["2022"] },
+      { id:"G12", text:"Portal Hypertension; Complications of Cirrhosis of Liver", years:["Jul 2024","Dec 2024"] },
+      { id:"G13", text:"Drug-Induced Liver Injury", years:["2021","2022"] },
+      { id:"G14", text:"Acute Pancreatitis", years:["2021","2022"] },
+      { id:"G15", text:"Non-invasive Assessment of Hepatic Fibrosis", years:["2023"] },
+    ]
+  },
+
+  /* ── 5. RENAL ────────────────────────────────────────────────────── */
+  {
+    id:"renal", name:"Renal System", emoji:"🩵",
+    color:"#3b82f6", badgeBg:"#0a1628", badgeFg:"#93c5fd",
+    questions:[
+      { id:"RN01", text:"Urine Analysis in Renal Disease", years:["2018"] },
+      { id:"RN02", text:"Management of Anaemia in Chronic Kidney Disease", years:["2018"] },
+      { id:"RN03", text:"Renal Replacement Therapy", years:["2023","Dec 2024"] },
+      { id:"RN04", text:"RPGN (Rapidly Progressive Glomerulonephritis)", years:["2019"] },
+      { id:"RN05", text:"Acute Kidney Injury — definition, aetiology, management", years:["2021","Jul 2024"] },
+      { id:"RN06", text:"Prerenal vs Intrinsic Renal AKI — aetiology and differences", years:["Jul 2024"] },
+      { id:"RN07", text:"Nephrotic Syndrome", years:["2022"] },
+      { id:"RN08", text:"Haematuria", years:["2022"] },
+      { id:"RN09", text:"Bartter Syndrome", years:["2020"] },
+      { id:"RN10", text:"IgA Nephropathy", years:["Jul 2024"] },
+      { id:"RN11", text:"Systemic Manifestations of Chronic Kidney Disease", years:["Dec 2024"] },
+      { id:"RN12", text:"Renal Transplant; Transplantation of Human Organs Acts and Rules 2014", years:["2022","Jul 2024"] },
+      { id:"RN13", text:"Acute Glomerulonephritis", years:["2023"] },
+    ]
+  },
+
+  /* ── 6. RHEUMATOLOGY ─────────────────────────────────────────────── */
+  {
+    id:"rheum", name:"Rheumatology", emoji:"🦴",
+    color:"#8b5cf6", badgeBg:"#1a0f33", badgeFg:"#c4b5fd",
+    questions:[
+      { id:"RH01", text:"Ankylosing Spondylitis", years:["2019"] },
+      { id:"RH02", text:"Antiphospholipid Syndrome", years:["2020","2021","2023"] },
+      { id:"RH03", text:"Sero-negative Arthritis", years:["2020"] },
+      { id:"RH04", text:"JAK Inhibitors in management of Rheumatoid Arthritis", years:["2018"] },
+      { id:"RH05", text:"ANCA Syndromes", years:["2020"] },
+      { id:"RH06", text:"Management of Systemic Lupus Erythematosus (SLE)", years:["Jul 2024"] },
+      { id:"RH07", text:"Clinical utility of antibodies in SLE", years:["2023"] },
+      { id:"RH08", text:"Mixed Connective Tissue Disease (MCTD)", years:["Dec 2024"] },
+    ]
+  },
+
+  /* ── 7. ENDOCRINOLOGY ────────────────────────────────────────────── */
+  {
+    id:"endo", name:"Endocrinology", emoji:"🧬",
+    color:"#ec4899", badgeBg:"#2a0a1a", badgeFg:"#f9a8d4",
+    questions:[
+      { id:"E01", text:"Microvascular complications in Diabetes Mellitus", years:["2018"] },
+      { id:"E02", text:"Latent Autoimmune Diabetes in Adults (LADA)", years:["2018"] },
+      { id:"E03", text:"Diabetic Ketoacidosis — pathogenesis, diagnosis, management", years:["2019","2022","Dec 2024"] },
+      { id:"E04", text:"Classify DM; microvascular and macrovascular complications (Essay)", years:["2020"] },
+      { id:"E05", text:"Management of Thyroid Disorders during Pregnancy", years:["2018"] },
+      { id:"E06", text:"Thyroid Emergencies", years:["2020","2021","2022"] },
+      { id:"E07", text:"Thyrotoxic Crisis — clinical features and management", years:["Dec 2024"] },
+      { id:"E08", text:"SGLT-2 Inhibitors", years:["2018","2023"] },
+      { id:"E09", text:"Glycaemic Variability", years:["2018"] },
+      { id:"E10", text:"EMPA-REG Trial", years:["2019"] },
+      { id:"E11", text:"Newer Insulins / Insulin Analogues", years:["2021","2022","Dec 2024"] },
+      { id:"E12", text:"Inhaled Insulin", years:["2019"] },
+      { id:"E13", text:"Continuous Glucose Monitoring System (CGM)", years:["Jul 2024"] },
+      { id:"E14", text:"Medical management of Obesity; Monogenic forms of Obesity", years:["2019","Jul 2024"] },
+      { id:"E15", text:"Pheochromocytoma", years:["2022"] },
+      { id:"E16", text:"Addison's Disease", years:["2022"] },
+      { id:"E17", text:"Hypothalamo-Pituitary Axis", years:["2022"] },
+      { id:"E18", text:"Tirzepatide — indications and adverse effects", years:["Jul 2024"] },
+      { id:"E19", text:"GLP-1 Analogues", years:["Dec 2024"] },
+      { id:"E20", text:"Syndrome Z", years:["2018"] },
+      { id:"E21", text:"Metabolic Syndrome", years:["2021"] },
+    ]
+  },
+
+  /* ── 8. ENVIRONMENT & POISONINGS ─────────────────────────────────── */
+  {
+    id:"poison", name:"Environment & Poisonings", emoji:"☠️",
+    color:"#16a34a", badgeBg:"#071a0e", badgeFg:"#86efac",
+    questions:[
+      { id:"P01", text:"Organophosphorous Poisoning", years:["2020","2021","2023","Dec 2024"] },
+      { id:"P02", text:"Paracetamol Poisoning", years:["2020"] },
+      { id:"P03", text:"Methyl Alcohol Poisoning", years:["2023"] },
+      { id:"P04", text:"Management of Snake Bite — clinical features and treatment", years:["2018","Jul 2024"] },
+      { id:"P05", text:"Aluminium Phosphide Poisoning", years:["2021"] },
+    ]
+  },
+
+  /* ── 9. HAEMATOLOGY ─────────────────────────────────────────────── */
+  {
+    id:"hemat", name:"Haematology", emoji:"🩸",
+    color:"#dc2626", badgeBg:"#2d0606", badgeFg:"#fca5a5",
+    questions:[
+      { id:"H01", text:"Causes of Pancytopenia; clinical features and management of Aplastic Anaemia (Essay)", years:["2018","2022"] },
+      { id:"H02", text:"Approach and management of Pancytopenia", years:["2019","Jul 2024"] },
+      { id:"H03", text:"Myelodysplastic Syndromes", years:["2021"] },
+      { id:"H04", text:"Haematological Emergencies", years:["2019"] },
+      { id:"H05", text:"Classify Anaemia; Megaloblastic Anaemia — aetiology, pathogenesis, clinical features, management", years:["2021"] },
+      { id:"H06", text:"Classify Haemolytic Anaemias and discuss laboratory diagnosis", years:["Dec 2024"] },
+      { id:"H07", text:"Leukemoid Reaction", years:["2022"] },
+      { id:"H08", text:"Bone Marrow Transplant", years:["2022"] },
+      { id:"H09", text:"Disseminated Intravascular Coagulation (DIC)", years:["Jul 2024"] },
+      { id:"H10", text:"Diagnosis and management of Chronic Myeloid Leukaemia (CML)", years:["Dec 2024"] },
+      { id:"H11", text:"Newer Oral Anticoagulants / Oral Anticoagulant Drugs", years:["2019","2022","2023","Jul 2024"] },
+    ]
+  },
+
+  /* ── 10. VITAMINS, NUTRITION & ELECTROLYTES ──────────────────────── */
+  {
+    id:"nutrition", name:"Vitamins, Nutrition & Electrolytes", emoji:"💊",
+    color:"#0d9488", badgeBg:"#041a17", badgeFg:"#5eead4",
+    questions:[
+      { id:"N01", text:"Vitamin D in Health and Disease (Essay)", years:["2018"] },
+      { id:"N02", text:"Clinical features of Vitamin B1 (Thiamine) Deficiency", years:["2020"] },
+      { id:"N03", text:"Hyponatraemia — types, evaluation and treatment", years:["2019","2020","2022","Dec 2024"] },
+      { id:"N04", text:"Hyperkalaemia", years:["2018"] },
+      { id:"N05", text:"Hypokalaemia — aetiology and management", years:["2023","Dec 2024"] },
+      { id:"N06", text:"Enteral Nutrition", years:["2020"] },
+      { id:"N07", text:"Total Parenteral Nutrition", years:["2023"] },
+      { id:"N08", text:"Parenteral Nutrition", years:["2021"] },
+      { id:"N09", text:"Management of Nutrition in Critically Ill Patients", years:["Jul 2024"] },
+      { id:"N10", text:"Anti-Oxidants", years:["2019"] },
+    ]
+  },
+
+  /* ── 11. MISCELLANEOUS ───────────────────────────────────────────── */
+  {
+    id:"misc", name:"Miscellaneous", emoji:"🔬",
+    color:"#6b7280", badgeBg:"#111827", badgeFg:"#9ca3af",
+    questions:[
+      { id:"M01", text:"Evidence-Based Medicine", years:["2018"] },
+      { id:"M02", text:"Biosimilars", years:["2019","2022"] },
+      { id:"M03", text:"Nanotechnology / Nanotherapy in Medicine", years:["2021","2023"] },
+      { id:"M04", text:"CRISPR Gene Editing and pharmacotherapeutic implications", years:["Dec 2024"] },
+      { id:"M05", text:"Stem Cell Therapy", years:["2021","2023"] },
+      { id:"M06", text:"Adult Immunization", years:["2018","2019","2021","2022"] },
+      { id:"M07", text:"Skin Manifestations of Systemic Diseases", years:["2021","2022"] },
+      { id:"M08", text:"Paraneoplastic Syndromes", years:["2021"] },
+      { id:"M09", text:"Tumour Markers", years:["2020","2022"] },
+      { id:"M10", text:"Geriatric Syndromes", years:["2020"] },
+      { id:"M11", text:"Falls in Elderly", years:["2021"] },
+      { id:"M12", text:"Assessment of Adult Patients for Air Travel", years:["2020"] },
+      { id:"M13", text:"Mosaicism", years:["2020"] },
+      { id:"M14", text:"Tzanck Testing", years:["2020"] },
+      { id:"M15", text:"Cytokines — physiology and clinical applications", years:["Dec 2024"] },
+      { id:"M16", text:"Pleiotropic Benefits of Statins", years:["2023"] },
+      { id:"M17", text:"Macroglobulinaemia", years:["2020"] },
+      { id:"M18", text:"Plasmapheresis", years:["2020"] },
+      { id:"M19", text:"Hormone Replacement Therapy in Geriatric Patients", years:["2023"] },
+      { id:"M20", text:"COVID Vaccines", years:["2023"] },
+      { id:"M21", text:"Concept of 'Living Will' / Advance Medical Directive", years:["Dec 2024"] },
+      { id:"M22", text:"FDG-PET Scan", years:["Jul 2024"] },
+      { id:"M23", text:"Approach to suspected Immunodeficiency", years:["2020"] },
+      { id:"M24", text:"Steven Johnson Syndrome", years:["2023"] },
+      { id:"M25", text:"Drug Resistance (general)", years:["2021"] },
+    ]
+  },
+];
+
+/* ================================================================
+   APP LOGIC — You generally don't need to edit below this line
+   ================================================================ */
+
+const STORAGE_KEY = "dm_neurology_completed_v1";
+
+// ── State ──────────────────────────────────────────────────────────
+let completed  = {};
+let selectedCat = "all";
+let filter     = "all";
+let searchText = "";
+
+// ── Helpers ────────────────────────────────────────────────────────
+const allQuestions = () => CATEGORIES.flatMap(c => c.questions.map(q => ({...q, catId: c.id})));
+const catById      = id => CATEGORIES.find(c => c.id === id);
+const load  = () => { try { const s = localStorage.getItem(STORAGE_KEY); if(s) completed = JSON.parse(s); } catch{} };
+const save  = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(completed)); } catch{} };
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+// ── Ring progress ─────────────────────────────────────────────────
+function updateRing(done, total) {
+  const pct    = total ? Math.round(done / total * 100) : 0;
+  const r      = 20;
+  const circ   = 2 * Math.PI * r;          // ≈ 125.66
+  const filled = (pct / 100) * circ;
+  const circle = document.getElementById("ring-circle");
+  if (circle) circle.setAttribute("stroke-dasharray", `${filled.toFixed(2)} ${circ.toFixed(2)}`);
+  const pctEl = document.getElementById("ring-pct");
+  if (pctEl) pctEl.textContent = pct + "%";
+}
+
+// ── Sidebar render ────────────────────────────────────────────────
+function renderSidebar() {
+  const aq  = allQuestions();
+  const tot = aq.length;
+  const don = aq.filter(q => completed[q.id]).length;
+
+  document.getElementById("done-count").textContent      = don;
+  document.getElementById("total-count").textContent     = "/" + tot;
+  document.getElementById("remaining-count").textContent = (tot - don) + " remaining";
+  updateRing(don, tot);
+
+  const nav = document.getElementById("sidebar-nav");
+  nav.innerHTML = "";
+
+  // "All" button
+  nav.appendChild(makeNavItem("all", "📋", "All Topics", tot, don, "#6366f1"));
+  const divider = document.createElement("div");
+  divider.className = "nav-divider";
+  nav.appendChild(divider);
+
+  CATEGORIES.forEach(cat => {
+    const catDone  = cat.questions.filter(q => completed[q.id]).length;
+    nav.appendChild(makeNavItem(cat.id, cat.emoji, cat.name, cat.questions.length, catDone, cat.color));
+  });
+}
+
+function makeNavItem(id, emoji, name, count, done, color) {
+  const pct = count ? Math.round(done / count * 100) : 0;
+  const btn = document.createElement("button");
+  btn.className = "nav-item" + (selectedCat === id ? " active" : "");
+  btn.innerHTML = `
+    <div class="nav-item-row">
+      <span class="nav-item-name">${emoji} ${name}</span>
+      <span class="nav-item-count">${done}/${count}</span>
+    </div>
+    <div class="nav-bar-bg">
+      <div class="nav-bar-fill" style="width:${pct}%; background:${color}"></div>
+    </div>`;
+  btn.addEventListener("click", () => { selectedCat = id; render(); });
+  return btn;
+}
+
+// ── Main render ───────────────────────────────────────────────────
+function render() {
+  renderSidebar();
+
+  // Determine questions to show
+  let qs = selectedCat === "all"
+    ? allQuestions()
+    : (catById(selectedCat)?.questions.map(q => ({...q, catId: selectedCat})) ?? []);
+
+  if (filter === "done")    qs = qs.filter(q =>  completed[q.id]);
+  if (filter === "pending") qs = qs.filter(q => !completed[q.id]);
+  if (searchText.trim())    qs = qs.filter(q => q.text.toLowerCase().includes(searchText.toLowerCase().trim()));
+
+  // Update cat bar
+  const cat    = catById(selectedCat);
+  const title  = cat ? `${cat.emoji} ${cat.name}` : "📋 All Topics";
+  document.getElementById("cat-title").textContent = title;
+  document.getElementById("cat-sub").textContent   = `${qs.length} shown`;
+
+  // Update category progress bar
+  const srcQs = selectedCat === "all" ? allQuestions() : (cat?.questions ?? []);
+  const catDone = srcQs.filter(q => completed[q.id]).length;
+  const catPct  = srcQs.length ? Math.round(catDone / srcQs.length * 100) : 0;
+  document.getElementById("cat-prog-fill").style.width = catPct + "%";
+
+  // Render question cards
+  const wrap = document.getElementById("questions-wrap");
+  wrap.innerHTML = "";
+
+  if (qs.length === 0) {
+    wrap.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">${filter === "pending" ? "🎉" : "🔍"}</div>
+        <p>${filter === "pending" ? "All done in this section!" : "No questions match your search."}</p>
+      </div>`;
+    return;
+  }
+
+  qs.forEach(q => {
+    const isDone   = !!completed[q.id];
+    const qCat     = catById(q.catId);
+    const freqTag  = q.years.length >= 3
+      ? `<span class="tag tag-freq">🔥 HIGH FREQ</span>` : "";
+    const catTag   = selectedCat === "all" && qCat
+      ? `<span class="tag tag-cat" style="background:${qCat.badgeBg};color:${qCat.badgeFg}">${qCat.emoji} ${qCat.name}</span>` : "";
+    const yearTags = q.years.map(y => `<span class="tag tag-year">${y}</span>`).join("");
+
+    const card = document.createElement("div");
+    card.className = "q-card" + (isDone ? " done" : "");
+    card.style.borderLeftColor = isDone ? "var(--green)" : (qCat?.color ?? "var(--border)");
+    card.innerHTML = `
+      <div class="q-check">${isDone ? "✓" : ""}</div>
+      <div style="flex:1;min-width:0">
+        <div class="q-text">${q.text}</div>
+        <div class="q-tags">${catTag}${yearTags}${freqTag}</div>
+      </div>`;
+    card.addEventListener("click", () => {
+      completed[q.id] = !completed[q.id];
+      save();
+      render();
+    });
+    wrap.appendChild(card);
+  });
+}
+
+// ── Controls ──────────────────────────────────────────────────────
+document.getElementById("menu-btn").addEventListener("click", () => {
+  document.getElementById("sidebar").classList.toggle("collapsed");
+});
+
+document.getElementById("search-input").addEventListener("input", e => {
+  searchText = e.target.value;
+  render();
+});
+
+document.querySelectorAll(".filter-pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    filter = btn.dataset.filter;
+    document.querySelectorAll(".filter-pill").forEach(b => b.classList.toggle("active", b === btn));
+    render();
+  });
+});
+
+document.getElementById("mark-all-btn").addEventListener("click", () => {
+  const qs = selectedCat === "all" ? allQuestions() : (catById(selectedCat)?.questions ?? []);
+  qs.forEach(q => { completed[q.id] = true; });
+  save(); render();
+  showToast("✓ Marked all as done");
+});
+
+document.getElementById("clear-all-btn").addEventListener("click", () => {
+  const qs = selectedCat === "all" ? allQuestions() : (catById(selectedCat)?.questions ?? []);
+  qs.forEach(q => { delete completed[q.id]; });
+  save(); render();
+  showToast("Cleared");
+});
+
+// ── Boot ──────────────────────────────────────────────────────────
+load();
+render();
+</script>
+</body>
+</html>
